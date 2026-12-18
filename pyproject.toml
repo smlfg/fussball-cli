@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fussball-cli"
+version = "0.1.0"
+description = "FUSSBALL.DE im Terminal: Vereine, Mannschaften, Spiele, Tabelle und iCal"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "smlfg" }]
+keywords = ["fussball", "dfb", "cli", "spielplan", "tabelle"]
+dependencies = [
+    "requests>=2.28",
+    "beautifulsoup4>=4.11",
+    "fonttools>=4.40",
+]
+
+[project.scripts]
+fussball = "fussball.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
