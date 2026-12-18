@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mannschaften</title>
+</head>
+<body>
+<div data-ng-controller="AjaxController" class="tab-content">
+	<div class="filter">
+		<form data-ajax-type="html" data-ajax-target="#clubTeams .tab-content" data-ajax-resource="https://www.fussball.de/ajax.club.teams/-/action/search/id/00ES8GNAUG0000BKVV0AG08LVUPGND5I" data-ajax="replace" data-tracking="{'href':'https://www.fussball.de/ajax.club.teams/-/action/search/id/00ES8GNAUG0000BKVV0AG08LVUPGND5I'}">
+			<div data-ng-model="filterSeasons" data-ng-init="filterSeasons='26/27'" data-select-box="single" data-select-box-default="0" data-select-title="Saison" class="select-wrapper" data-ajaxmodel="saison">
+				<select size="1" name="saison">
+					<option value="2728">2027/2028</option>
+					<option value="2627" selected="selected">2026/2027</option>
+					<option value="2526">2025/2026</option>
+					<option value="2425">2024/2025</option>
+					<option value="2324">2023/2024</option>
+					<option value="2223">2022/2023</option>
+					<option value="2122">2021/2022</option>
+					<option value="2021">2020/2021</option>
+					<option value="1920">2019/2020</option>
+					<option value="1819">2018/2019</option>
+					<option value="1718">2017/2018</option>
+					<option value="1617">2016/2017</option>
+					<option value="1516">2015/2016</option>
+					<option value="1415">2014/2015</option>
+					<option value="1314">2013/2014</option>
+					<option value="1213">2012/2013</option>
+					<option value="1112">2011/2012</option>
+					<option value="1011">2010/2011</option>
+					<option value="0910">2009/2010</option>
+					<option value="0809">2008/2009</option>
+					<option value="0708">2007/2008</option>
+					<option value="0607">2006/2007</option>
+					<option value="0506">2005/2006</option>
+					<option value="0405">2004/2005</option>
+					<option value="0304">2003/2004</option>
+					<option value="0203">2002/2003</option>
+					<option value="0102">2001/2002</option>
+					<option value="0001">2000/2001</option>
+				</select>
+			</div>
+			<div data-ng-model="filterTeamTypes" data-select-box="single" data-select-box-default="0" data-select-title="Mannschaften" class="select-wrapper" data-ajaxmodel="mannschaftsart">
+				<select size="1" name="mannschaftsart">
+					<option value="-1" selected="selected">Alle</option>
+					<option value="254">Herren</option>
+					<option value="258">D-Junioren</option>
+					<option value="259">E-Junioren</option>
+				</select>
+			</div>
+			<div data-ng-model="filterCompetitions" data-select-box="single" data-select-box-default="0" data-select-title="Wettbewerbe" class="select-wrapper" data-ajaxmodel="wettkampftyp">
+				<select size="1" name="wettkampftyp">
+					<option value="-1" selected="selected">Alle</option>
+					<option value="1">Meisterschaften</option>
+					<option value="8">Pokale</option>
+					<option value="3">Turniere</option>
+					<option value="7">Freundschaftsspiele</option>
+					<option value="2">Hallenturniere (Futsal)</option>
+				</select>
+			</div>
+			<button type="submit" class="button-primary button">Los</button>
+		</form>
+	</div>
+	<div class="result">
+		<div class="items">
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/011MIA89E8000000VTVG0001VTR8C1K7">
+						Herren - ASV Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/kreisliga-b2-bezirk-franken-k-kreisliga-b-herren-saison2627-wuerttemberg/-/staffel/031A8TF1K4000005VS5489BUVV628VP4-G">Kreisliga B2</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/ebmpapst-bezirkspokal-franken-bezirk-franken-bezirkspokal-herren-saison2627-wuerttemberg/-/staffel/031DMQDP4S000000VS5489BTVUS470OH-C">ebmpapst Bezirkspokal Franken</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-i-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02Q0K6O04K000000VS5489B2VTB2M2VN">
+						D-Junioren - ASV Heilbronn I
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-bezirksstaffel-qs-2-bezirk-franken-d-junioren-bezirksstaffel-d-junioren-saison2627-wuerttemberg/-/staffel/031K4AFKPS000000VS5489BTVSRD0UH9-G">D-Junioren Bezirksstaffel QS 2</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/wfv-vr-talentiade-cup-bezirksendrunde-in-ilsfeld-bezirk-franken-d-junioren-bezirksturnier-d-junioren-saison2627-wuerttemberg/-/staffel/0322UM0TRS000000VS5489BTVT7QHFUC-C">WFV-VR-Talentiade-Cup (Bezirksendrunde in Ilsfeld)</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/wfv-vr-talentiade-cup-bezirksvorrunde-in-flein-bezirk-franken-d-junioren-bezirksturnier-d-junioren-saison2627-wuerttemberg/-/staffel/031NDNOSKG000000VS5489BTVV1LNS7C-C">WFV-VR-Talentiade-Cup (Bezirksvorrunde in Flein)</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02TVCR9RTK000000VS5489BSVSJFNLB4">
+						D-Junioren - ASV Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-gruppe-6-bezirk-franken-d-junioren-hallen-bezirksturnier-d-junioren-saison2627-wuerttemberg/-/staffel/032DBILHN8000001VS5489BTVU989P58-G">Sparkassen JuniorCup D-Junioren</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/vorrunde-gruppe-1-wuerttemberg-d-junioren-hallen-landesturnier-d-junioren-saison2627-wuerttemberg/-/staffel/032ER676C8000004VS5489BTVU989P58-G">VR-Talentiade-CUP</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-ii-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02VAEIG38O000000VS5489BSVVC6BHG0">
+						D-Junioren - ASV Heilbronn II
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-qualiststaffel-03-bezirk-franken-k-d-junioren-kreisstaffel-d-junioren-saison2627-wuerttemberg/-/staffel/031K4TMFEO000007VS5489BTVSRD0UH9-G">D-Junioren Qualiststaffel 03</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/vereinsturnier-bezirk-franken-k-d-junioren-vereinsturnier-d-junioren-saison2627-wuerttemberg/-/staffel/032I7AQBPC000000VS5489BTVU989P58-C">Vereinsturnier</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-2-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/031OP8PLN8000000VS5489BRVU418GJT">
+						D-Junioren - ASV Heilbronn 2
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-gruppe-18-bezirk-franken-d-junioren-hallen-bezirksturnier-d-junioren-saison2627-wuerttemberg/-/staffel/032DBILJV0000001VS5489BTVU989P58-G">Sparkassen JuniorCup D-Junioren</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-iii-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/031EF4R5HC000000VS5489BRVTPI24NQ">
+						D-Junioren - ASV Heilbronn III
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-qualiststaffel-04-bezirk-franken-k-d-junioren-kreisstaffel-d-junioren-saison2627-wuerttemberg/-/staffel/031K4TMFL4000007VS5489BTVSRD0UH9-G">D-Junioren Qualiststaffel 04</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-3-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/031OP8VDMC000000VS5489BRVU418GJT">
+						D-Junioren - ASV Heilbronn 3
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-gruppe-21-bezirk-franken-d-junioren-hallen-bezirksturnier-d-junioren-saison2627-wuerttemberg/-/staffel/032DBILKF4000001VS5489BTVU989P58-G">Sparkassen JuniorCup D-Junioren</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-i-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02MDIVJEK0000000VS5489B1VV4JLPLE">
+						E-Junioren - ASV Heilbronn I
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/e-junioren-qualistaffel-02-bezirk-franken-k-e-junioren-kreisstaffel-e-junioren-saison2627-wuerttemberg/-/staffel/031K55FVAS000007VS5489BTVSRD0UH9-G">E-Junioren Qualistaffel 02</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-1-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02TVCRMO6K000000VS5489BSVSJFNLB4">
+						E-Junioren - ASV Heilbronn 1
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/e-junioren-gruppe-7-bezirk-franken-e-junioren-hallen-bezirksturnier-e-junioren-saison2627-wuerttemberg/-/staffel/032DBKD440000001VS5489BTVU989P58-G">Sparkassen JuniorCup E-Junioren</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-ii-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02MDJ06QI0000000VS5489B1VV4JLPLE">
+						E-Junioren - ASV Heilbronn II
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/e-junioren-qualistaffel-10-bezirk-franken-k-e-junioren-kreisstaffel-e-junioren-saison2627-wuerttemberg/-/staffel/031K55G0LS000005VS5489BTVSRD0UH9-G">E-Junioren Qualistaffel 10</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-2-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02TVCRUM8G000000VS5489BSVSJFNLB4">
+						E-Junioren - ASV Heilbronn 2
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/e-junioren-gruppe-19-bezirk-franken-e-junioren-hallen-bezirksturnier-e-junioren-saison2627-wuerttemberg/-/staffel/032DBKD6AO000001VS5489BTVU989P58-G">Sparkassen JuniorCup E-Junioren</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-iii-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/02Q4CNS31K000000VS5489B2VUIQEL53">
+						E-Junioren - ASV Heilbronn III
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/e-junioren-qualistaffel-18-bezirk-franken-k-e-junioren-kreisstaffel-e-junioren-saison2627-wuerttemberg/-/staffel/031K55G21K000006VS5489BTVSRD0UH9-G">E-Junioren Qualistaffel 18</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/asv-heilbronn-3-asv-heilbronn-wuerttemberg/-/saison/2627/team-id/031OPE3E5K000000VS5489BRVU418GJT">
+						E-Junioren - ASV Heilbronn 3
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/e-junioren-gruppe-27-bezirk-franken-e-junioren-hallen-bezirksturnier-e-junioren-saison2627-wuerttemberg/-/staffel/032DBKD7L0000001VS5489BTVU989P58-G">Sparkassen JuniorCup E-Junioren</a>
+				</p>
+			</div>
+		</div>
+	</div>
+</div>
+</body>
+</html>

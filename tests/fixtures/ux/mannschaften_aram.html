@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mannschaften</title>
+</head>
+<body>
+<div data-ng-controller="AjaxController" class="tab-content">
+	<div class="filter">
+		<form data-ajax-type="html" data-ajax-target="#clubTeams .tab-content" data-ajax-resource="https://www.fussball.de/ajax.club.teams/-/action/search/id/00K479PRAS000000VTVG0001VTILPTLE" data-ajax="replace" data-tracking="{'href':'https://www.fussball.de/ajax.club.teams/-/action/search/id/00K479PRAS000000VTVG0001VTILPTLE'}">
+			<div data-ng-model="filterSeasons" data-ng-init="filterSeasons='26/27'" data-select-box="single" data-select-box-default="0" data-select-title="Saison" class="select-wrapper" data-ajaxmodel="saison">
+				<select size="1" name="saison">
+					<option value="2728">2027/2028</option>
+					<option value="2627" selected="selected">2026/2027</option>
+					<option value="2526">2025/2026</option>
+					<option value="2425">2024/2025</option>
+					<option value="2324">2023/2024</option>
+					<option value="2223">2022/2023</option>
+					<option value="2122">2021/2022</option>
+					<option value="2021">2020/2021</option>
+					<option value="1920">2019/2020</option>
+					<option value="1819">2018/2019</option>
+					<option value="1718">2017/2018</option>
+					<option value="1617">2016/2017</option>
+					<option value="1516">2015/2016</option>
+					<option value="1415">2014/2015</option>
+					<option value="1314">2013/2014</option>
+					<option value="1213">2012/2013</option>
+					<option value="1112">2011/2012</option>
+					<option value="1011">2010/2011</option>
+					<option value="0910">2009/2010</option>
+					<option value="0809">2008/2009</option>
+					<option value="0708">2007/2008</option>
+					<option value="0607">2006/2007</option>
+					<option value="0506">2005/2006</option>
+					<option value="0405">2004/2005</option>
+					<option value="0304">2003/2004</option>
+					<option value="0203">2002/2003</option>
+					<option value="0102">2001/2002</option>
+					<option value="0001">2000/2001</option>
+				</select>
+			</div>
+			<div data-ng-model="filterTeamTypes" data-select-box="single" data-select-box-default="0" data-select-title="Mannschaften" class="select-wrapper" data-ajaxmodel="mannschaftsart">
+				<select size="1" name="mannschaftsart">
+					<option value="-1" selected="selected">Alle</option>
+					<option value="275">Herren Ü32</option>
+					<option value="254">Herren</option>
+					<option value="256">B-Junioren</option>
+					<option value="258">D-Junioren</option>
+					<option value="259">E-Junioren</option>
+				</select>
+			</div>
+			<div data-ng-model="filterCompetitions" data-select-box="single" data-select-box-default="0" data-select-title="Wettbewerbe" class="select-wrapper" data-ajaxmodel="wettkampftyp">
+				<select size="1" name="wettkampftyp">
+					<option value="-1" selected="selected">Alle</option>
+					<option value="1">Meisterschaften</option>
+					<option value="8">Pokale</option>
+					<option value="3">Turniere</option>
+					<option value="7">Freundschaftsspiele</option>
+					<option value="2">Hallenturniere (Futsal)</option>
+				</select>
+			</div>
+			<button type="submit" class="button-primary button">Los</button>
+		</form>
+	</div>
+	<div class="result">
+		<div class="items">
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/aramaeer-heilbronn-aramaeer-heilbronn-wuerttemberg/-/saison/2627/team-id/01IAGBDHL8000000VV0AG811VTRDIP8O">
+						Herren Ü32 - Aramäer Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/ue32-bezirkspokal-franken-bezirk-franken-herren-ue32-bezirkspokal-herren-ue32-saison2627-wuerttemberg/-/staffel/031DONOV48000000VS5489BTVUS470OH-C">Ü32- Bezirkspokal Franken</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/aramaeer-heilbronn-aramaeer-heilbronn-wuerttemberg/-/saison/2627/team-id/011MIET0MO000000VTVG0001VTR8C1K7">
+						Herren - Aramäer Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/bezirksliga-bezirk-franken-bezirksliga-herren-saison2627-wuerttemberg/-/staffel/031990GCKK000006VS5489BUVV628VP4-G">Bezirksliga</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/ebmpapst-bezirkspokal-franken-bezirk-franken-bezirkspokal-herren-saison2627-wuerttemberg/-/staffel/031DMQDP4S000000VS5489BTVUS470OH-C">ebmpapst Bezirkspokal Franken</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/aramaeer-heilbronn-ii-aramaeer-heilbronn-wuerttemberg/-/saison/2627/team-id/01OKIFSAFG000000VV0AG811VSI5VLED">
+						Herren - Aramäer Heilbronn II
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/kreisliga-b2-bezirk-franken-k-kreisliga-b-herren-saison2627-wuerttemberg/-/staffel/031A8TF1K4000005VS5489BUVV628VP4-G">Kreisliga B2</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/ebmpapst-bezirkspokal-franken-bezirk-franken-bezirkspokal-herren-saison2627-wuerttemberg/-/staffel/031DMQDP4S000000VS5489BTVUS470OH-C">ebmpapst Bezirkspokal Franken</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/aramaeer-heilbronn-aramaeer-heilbronn-wuerttemberg/-/saison/2627/team-id/031BISUIKS000000VS5489BSVU7CJV8J">
+						B-Junioren - Aramäer Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/b-junioren-qualistaffel-02-bezirk-franken-k-b-junioren-kreisstaffel-b-junioren-saison2627-wuerttemberg/-/staffel/031JVUVSES000008VS5489BTVSRD0UH9-G">B-Junioren Qualistaffel 02</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/akon-bezirkspokal-b-junioren-bezirk-franken-b-junioren-bezirkspokal-b-junioren-saison2627-wuerttemberg/-/staffel/031RRFFU0G000000VS5489BUVVE0O1R6-C">AKON-Bezirkspokal B-Junioren</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/aramaeer-heilbronn-aramaeer-heilbronn-wuerttemberg/-/saison/2627/team-id/02TLKU4MTS000000VS5489BRVSEKAPAD">
+						D-Junioren - Aramäer Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-bezirksstaffel-qs-2-bezirk-franken-d-junioren-bezirksstaffel-d-junioren-saison2627-wuerttemberg/-/staffel/031K4AFKPS000000VS5489BTVSRD0UH9-G">D-Junioren Bezirksstaffel QS 2</a>
+					 | 
+					<a href="https://www.fussball.de/spieltagsuebersicht/wfv-vr-talentiade-cup-bezirksvorrunde-in-flein-bezirk-franken-d-junioren-bezirksturnier-d-junioren-saison2627-wuerttemberg/-/staffel/031NDNOSKG000000VS5489BTVV1LNS7C-C">WFV-VR-Talentiade-Cup (Bezirksvorrunde in Flein)</a>
+					 | 
+					Freundschaftsspiele
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/aramaeer-heilbronn-aramaeer-heilbronn-wuerttemberg/-/saison/2627/team-id/02UHAF3B9S000000VS5489BSVTV6I2DB">
+						D-Junioren - Aramäer Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/d-junioren-gruppe-11-bezirk-franken-d-junioren-hallen-bezirksturnier-d-junioren-saison2627-wuerttemberg/-/staffel/032DBILILG000001VS5489BTVU989P58-G">Sparkassen JuniorCup D-Junioren</a>
+				</p>
+			</div>
+			<div class="item">
+				<h4>
+					<a href="https://www.fussball.de/mannschaft/aramaeer-heilbronn-aramaeer-heilbronn-wuerttemberg/-/saison/2627/team-id/02PS14V140000000VS5489B2VSE05932">
+						E-Junioren - Aramäer Heilbronn
+						<span class="icon-link-arrow"></span>
+						<span class="icon-angle-right"></span>
+					</a>
+				</h4>
+				<p>
+					<a href="https://www.fussball.de/spieltagsuebersicht/e-junioren-qualistaffel-18-bezirk-franken-k-e-junioren-kreisstaffel-e-junioren-saison2627-wuerttemberg/-/staffel/031K55G21K000006VS5489BTVSRD0UH9-G">E-Junioren Qualistaffel 18</a>
+				</p>
+			</div>
+		</div>
+	</div>
+</div>
+</body>
+</html>
