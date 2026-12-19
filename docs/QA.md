@@ -22,18 +22,18 @@
 | Schnellstart live: Suche Ort | `script -qec 'fussball suche Heilbronn --limit 5' scratch/qa/live_2.log` | echte Treffer, Exit 0 | OK | 5 Vereine `Aramäer Heilbronn` .. `FC Kirchhausen`, Exit 0 |
 | Schnellstart live: Suche Name | `script -qec 'fussball suche "ASV Heilbronn"' scratch/qa/live_3.log` | `ASV Heilbronn`, Exit 0 | OK | `1) ASV Heilbronn`, Exit 0 |
 | Schnellstart live: Mannschaften | `script -qec 'fussball mannschaften "ASV Heilbronn"' scratch/qa/live_4.log` | 13 Mannschaften, Exit 0 | OK | `Herren - ASV Heilbronn` + 12 Jugendteams, Exit 0 |
-| Schnellstart live: Spiele kommend | `script -qec 'fussball spiele "ASV Heilbronn" --limit 5' scratch/qa/live_5.log` | 5 kommende Spiele, Exit 0 | FAIL | Exit 1: `nicht gefunden: unerwarteter Inhaltstyp unbekannt statt TTF`; siehe QA-FAILS F1 |
-| Schnellstart live: Spiele vergangen | `fussball spiele "ASV Heilbronn" --mannschaft "Herren" --vergangene --limit 3` | 3 Ergebnisse, Exit 0 | FAIL | Exit 1: gleicher TTF-Content-Type-Fehler; siehe QA-FAILS F1 |
+| Schnellstart live: Spiele kommend | `script -qec 'fussball spiele "ASV Heilbronn" --limit 5' scratch/qa/live_5.log` | 5 kommende Spiele, Exit 0 | OK (nach Fix 2ceb17e) | Live erneut: `spiele "ASV Heilbronn" --limit 5` Exit 0, 5 Spiele, saubere Zeiten |
+| Schnellstart live: Spiele vergangen | `fussball spiele "ASV Heilbronn" --mannschaft "Herren" --vergangene --limit 3` | 3 Ergebnisse, Exit 0 | OK (nach Fix 2ceb17e) | Live erneut: Exit 0, `2:2`, `2:3`, `8:0` |
 | Schnellstart live: Tabelle | `script -qec 'fussball tabelle "Aramäer Heilbronn"' scratch/qa/live_7.log` | echte Tabelle, Exit 0 | OK | `1. Aramäer Heilbronn / 15 / 12 / 0 / 3 / 65:21 / +44 / 36`, 16 Zeilen, Exit 0 |
 | Live fremder Name: Suche | `fussball suche Botenheim --limit 5 --json` | Treffer TSV Botenheim, Exit 0 | OK | `anzahl 1`, `TSV Botenheim`, `74336 Brackenheim`, Exit 0 |
 | Live fremder Name: Mannschaften | `fussball mannschaften "TSV Botenheim" --json` | Mannschaften, Exit 0 | OK | `anzahl 20`, `Herren Ü32`, `Herren`, `Herren II`, Exit 0 |
 | Live fremder Name: Tabelle | `fussball tabelle "TSV Botenheim" --json` | Tabelle, Exit 0 | OK | Staffel `031990GCKK...`, 16 Einträge, TSV Botenheim Platz 3, Exit 0 |
 | Live Filter `--typ` | `fussball mannschaften "ASV Heilbronn" --typ herren/jugend/frauen/alle --json` | jeder Treffer passt zum Typ | OK | herren 1 (nur Herren), jugend 12 (nur D-/E-Junioren), frauen 0, alle 13 = Summe; Exit 0 |
 | Live Mannschaftsauswahl | `fussball tabelle "TSV Botenheim" --mannschaft "Herren - TSV Botenheim" --json`; `--mannschaft Herren` | exakter Name trifft; mehrdeutig Exit 2 mit Kandidaten | OK | exakter Name Exit 0; `Herren` mehrdeutig Exit 2 mit verfügbaren Namen |
-| Live Spiele Mannschaft kommend | `fussball spiele "ASV Heilbronn" --mannschaft Herren --limit 3 --json` | Spiele, Exit 0 | FAIL | Exit 1: `unerwarteter Inhaltstyp text/html; charset=utf-8 statt JSON`; siehe QA-FAILS F2 |
-| Live Watch prüfen | `fussball watch add "ASV Heilbronn"` + `fussball watch check --json` | Änderungsprüfung, Exit 0 | FAIL | add/list/remove Exit 0; check Exit 1 mit TTF-Content-Type-Fehler; siehe QA-FAILS F1 |
+| Live Spiele Mannschaft kommend | `fussball spiele "ASV Heilbronn" --mannschaft Herren --limit 3 --json` | Spiele, Exit 0 | OK (nach Fix 46efe89) | Live erneut: Exit 0, `anzahl 3`, kommende Herren-Spiele |
+| Live Watch prüfen | `fussball watch add "ASV Heilbronn"` + `fussball watch check --json` | Änderungsprüfung, Exit 0 | OK (nach Fix 2ceb17e) | Live erneut: add Exit 0, check Exit 0, `anzahl 0` |
 | Live Umlaut-Schreibweise | `fussball suche "aramäer heilbronn" --json`; `fussball mannschaften "aramäer heilbronn" --json` | Verein per Klein-/Umlautschreibung gefunden | OK | Suche `anzahl 1` Aramäer Heilbronn; Mannschaften `anzahl 7`, Exit 0 |
-| Live Umlaut-Transliteration | `fussball suche "Aramaeer Heilbronn" --json`; `fussball mannschaften "Aramaeer Heilbronn" --json` | menschliche Tippvariante `ae` findet Aramäer Heilbronn | FAIL | Suche `anzahl 0` Exit 0; Mannschaften Exit 1 `nicht gefunden`; siehe QA-FAILS F3 |
+| Live Umlaut-Transliteration | `fussball suche "Aramaeer Heilbronn" --json`; `fussball mannschaften "Aramaeer Heilbronn" --json` | menschliche Tippvariante `ae` findet Aramäer Heilbronn | OK (nach Fix a38fa46) | Live erneut: Suche Exit 0 `anzahl 1` Aramäer Heilbronn; Mannschaften Exit 0 `anzahl 7` |
 | Live leere Suche | `fussball suche "QqzzxxUnbekanntVerein987654" --json` | Exit 0, `anzahl 0` | OK | `{"anzahl": 0, "vereine": []}`, Exit 0 |
 | Live unbekannter Verein | `fussball mannschaften "QqzzxxUnbekanntVerein987654" --json` | Exit 1, nächster Schritt | OK | `nicht gefunden: Verein ...`, `Nächster Schritt: Suchbegriff prüfen...`, Exit 1 |
 | Ungültige Filterwerte | `--limit 0`, `--limit abc`, `--typ quark`, `--richtung quer`, `--ab 2026-99-99`, `--ab > --bis`, `--vergangene --richtung kommend` | jeweils Exit 2 mit erlaubten Werten | OK | alle Exit 2, `Nächster Schritt: ...`, kein Traceback (`scratch/qa/live_errors.txt`) |
@@ -46,17 +46,14 @@
 | Fake iCal-Export | `fussball spiele "ASV Heilbronn" --mannschaft Herren --vergangene --limit 3 --ical scratch/tmp/qa.ics --json` | VCALENDAR/VEVENT, DTSTART, SUMMARY, Exit 0 | OK | `BEGIN:VCALENDAR`, 3 VEVENTs, `DTSTART:20261129T123000`, `iCal gespeichert` |
 | Fake Watch Ablauf | `watch add/list/check/remove` + geaenderte Spielplan-Fixture | Baseline 0, nach Änderung 1 geaendert, 0600 | OK | Baseline `anzahl 0`; nach Gast-Namensänderung `geaendert: NK Croatia Heilbronn Neu`; Rechte 600 |
 | Config lokal | `config set/show/reset`, Dateirechte | Standard-Verein/-Mannschaft, 0600, Reset | OK | `config.json` 600, Verzeichnis 700; `mannschaften --typ herren` nutzt Config; Reset leert |
-| Pytest-Suite | `scratch/venv/bin/pytest -q` | gruen | OK | `102 passed, 10 warnings in 95.42s` |
+| Pytest-Suite | `scratch/venv/bin/pytest -q` | gruen | OK | `105 passed, 10 warnings in 99.24s` (nach Fixes) |
 | UX-Gate unveraendert | `tests/harness/` nicht geaendert | Gate nicht aufgeweicht | OK | `git status` zeigt keine Aenderung an `tests/harness/` |
 
 ## Zählung
 
-Ergebnis: 32/37 OK (5 FAIL-Zeilen, 3 Ursachen)
+Ergebnis: 37/37 OK (0 offene Punkte, alle 3 Ursachen behoben)
 
-## Offene FAILs
+## Offene Punkte
 
-1. F1: Live-Spiele und Live-Watch-Check scheitern am Font-Endpoint ohne `Content-Type`-Header (TTF ist valide, Magic `00 01 00 00`, 4852 Bytes, HTTP 200). Betroffen: drei Tabellenzeilen (`spiele` Verein kommend/vergangen, `spiele` Mannschaft vergangen, `watch check`).
-2. F2: `fussball spiele <VEREIN> --mannschaft <NAME>` (kommend) scheitert live am Matchplan-Endpoint, weil die Quelle gueltiges JSON mit `Content-Type: text/html; charset=UTF-8` ausliefert.
-3. F3: Umlaut-Transliteration `Aramaeer Heilbronn` wird nicht akzeptiert (`ae` statt `ä`), obwohl Namen umlaut-/schreibtolerant sein sollen.
-
-Belege und Details stehen zusaetzlich in `scratch/QA-FAILS.md`; in dieser QA-Iteration wurde kein Code geaendert (find -> file).
+Keine. F1 (`2ceb17e`), F2 (`46efe89`) und F3 (`a38fa46`) sind behoben und live
+nachgeprüft.
