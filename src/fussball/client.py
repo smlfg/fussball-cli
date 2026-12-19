@@ -108,6 +108,8 @@ class Client:
         if expect == "json":
             return "application/json" in content_type or content_type.endswith("+json")
         if expect == "font":
+            if not content_type:
+                return True
             return (
                 "font" in content_type
                 or "ttf" in content_type
