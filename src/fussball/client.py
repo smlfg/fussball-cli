@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Final
 
@@ -88,7 +89,7 @@ class Client:
             )
 
         content_type = response.headers.get("Content-Type", "").lower()
-        if not self._content_type_ok(expect, content_type):
+        if not self._content_type_ok(expect, content_type, response.content):
             raise AppError(
                 1,
                 "nicht gefunden: unerwarteter Inhaltstyp "
@@ -102,11 +103,13 @@ class Client:
         return {"html": "HTML", "json": "JSON", "font": "TTF"}.get(expect, expect)
 
     @staticmethod
-    def _content_type_ok(expect: str, content_type: str) -> bool:
+    def _content_type_ok(expect: str, content_type: str, body: bytes = b"") -> bool:
         if expect == "html":
             return "text/html" in content_type or "application/xhtml" in content_type
         if expect == "json":
-            return "application/json" in content_type or content_type.endswith("+json")
+            if "application/json" in content_type or content_type.endswith("+json"):
+                return True
+            return _looks_like_json(body)
         if expect == "font":
             if not content_type:
                 return True
@@ -116,3 +119,11 @@ class Client:
                 or "octet-stream" in content_type
             )
         return True
+
+
+def _looks_like_json(body: bytes) -> bool:
+    try:
+        json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return False
+    return True
