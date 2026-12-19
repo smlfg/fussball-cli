@@ -98,9 +98,39 @@ def _date_in_range(game: dict[str, Any], ab: date | None, bis: date | None) -> b
     return True
 
 
+def _search_variants(name: str) -> list[str]:
+    variants = [name]
+    umlaut = (
+        name.replace("ae", "ä")
+        .replace("oe", "ö")
+        .replace("ue", "ü")
+        .replace("ss", "ß")
+    )
+    if umlaut != name:
+        variants.append(umlaut)
+    return variants
+
+
 def search_clubs(client: Client, name: str) -> list[dict[str, Any]]:
-    path = "/suche/-/text/" + quote(name, safe="")
-    return parse_search(client.get(path, expect="html"), name)
+    last_error: AppError | None = None
+    saw_success = False
+    for variant in _search_variants(name):
+        path = "/suche/-/text/" + quote(variant, safe="")
+        try:
+            clubs = parse_search(client.get(path, expect="html"), variant)
+        except AppError as exc:
+            if exc.code == 1:
+                last_error = exc
+                continue
+            raise
+        saw_success = True
+        if clubs:
+            return clubs
+    if saw_success:
+        return []
+    if last_error is not None:
+        raise last_error
+    return []
 
 
 def resolve_club(

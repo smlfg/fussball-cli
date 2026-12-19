@@ -30,7 +30,16 @@ def clean_text(value: str | None) -> str:
 
 
 def normalize(value: str) -> str:
-    return clean_text(value).casefold()
+    return _fold_umlauts(clean_text(value).casefold())
+
+
+def _fold_umlauts(value: str) -> str:
+    return (
+        value.replace("ä", "ae")
+        .replace("ö", "oe")
+        .replace("ü", "ue")
+        .replace("ß", "ss")
+    )
 
 
 def _tokens(value: str) -> list[str]:
