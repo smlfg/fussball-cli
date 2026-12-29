@@ -79,6 +79,16 @@ Ajax-Endpunkte; es gibt kein Login und keine schreibenden Aktionen. Die
 Struktur der Website kann sich ändern. Vollständiges Interface:
 [INTERFACE.md](INTERFACE.md), Anforderungen: [ANFORDERUNGEN.md](ANFORDERUNGEN.md).
 
+## Verifikation
+
+Offline-Gate (pytest acceptance/harness, pii_guard), JSON-Verdict auf stdout:
+
+```bash
+python3 scripts/verify_gate.py
+```
+
+Git-Hook aktivieren: `git config core.hooksPath .githooks`
+
 ## Lizenz
 
 MIT (Copyright smlfg) – siehe [LICENSE](LICENSE).

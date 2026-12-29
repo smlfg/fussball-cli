@@ -1,0 +1,843 @@
+#!/usr/bin/env python3
+"""Fail-closed offline verification gate for fussball-cli.
+
+Runs the existing offline layers and emits one JSON object on stdout.
+
+Python 3.10+, standard library only.
+
+Exit codes:
+  0  overall_verdict == PASS
+  1  overall_verdict == FAIL
+  2  overall_verdict == UNKNOWN (or usage error)
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import pwd
+import site
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Any
+
+PASS, FAIL, UNKNOWN = "PASS", "FAIL", "UNKNOWN"
+
+# Pytest skips fail closed unless the node id is listed here with a reason.
+# Current acceptance and harness suites execute every collected test.
+SKIP_ALLOWLIST: dict[str, str] = {}
+
+GIT_ENV_BLOCKLIST = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_NAMESPACE",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+)
+
+TIMEOUTS = {
+    "acceptance_tests": 180,
+    "harness_tests": 300,
+    "pii_guard": 60,
+}
+
+TAIL_CHARS = 4000
+HASH_SKIP_DIR_NAMES = {"__pycache__", ".pytest_cache"}
+HASH_SKIP_SUFFIXES = {".pyc", ".pyo"}
+
+_STARTUP_SYS_PATH = [entry for entry in sys.path if entry]
+
+
+def _real_user_site() -> str:
+    """User site for the login home, even if $HOME was rewritten by a test."""
+    try:
+        login_home = pwd.getpwuid(os.getuid()).pw_dir
+    except (KeyError, OSError):
+        login_home = ""
+    version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    if login_home:
+        candidate = str(Path(login_home) / ".local" / "lib" / version / "site-packages")
+        if Path(candidate).is_dir():
+            return candidate
+    try:
+        return site.getusersitepackages()
+    except Exception:  # noqa: BLE001 - site may be unavailable
+        return ""
+
+
+def _interpreter_site_paths() -> list[str]:
+    paths: list[str] = []
+    for key in ("purelib", "platlib"):
+        try:
+            value = sysconfig.get_path(key)
+        except (KeyError, OSError):
+            value = ""
+        if value:
+            paths.append(value)
+    user_site = _real_user_site()
+    if user_site:
+        paths.append(user_site)
+    return paths
+
+
+def default_repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    if not path.is_file():
+        return sha256_bytes(b"")
+    return sha256_bytes(path.read_bytes())
+
+
+def canonical_sha256(payload: Any) -> str:
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("utf-8")
+    return sha256_bytes(encoded)
+
+
+def tests_tree_sha256(repo: Path) -> str:
+    """Sorted hash over tests/**, skipping bytecode and pytest cache files."""
+    base = repo / "tests"
+    hasher = hashlib.sha256()
+    if not base.exists():
+        return hasher.hexdigest()
+    files: list[Path] = []
+    for path in base.rglob("*"):
+        if not path.is_file():
+            continue
+        if any(part in HASH_SKIP_DIR_NAMES for part in path.parts):
+            continue
+        if path.suffix in HASH_SKIP_SUFFIXES:
+            continue
+        files.append(path)
+    for path in sorted(files, key=lambda p: p.relative_to(repo).as_posix()):
+        rel = path.relative_to(repo).as_posix()
+        hasher.update(rel.encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(path.read_bytes())
+        hasher.update(b"\0")
+    return hasher.hexdigest()
+
+
+def empty_counts() -> dict[str, int]:
+    return {"passed": 0, "failed": 0, "skipped": 0, "errors": 0, "collected": 0}
+
+
+def check_record(
+    name: str,
+    verdict: str,
+    detail: str,
+    *,
+    counts: dict[str, int] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "name": name,
+        "verdict": verdict,
+        "detail": detail,
+    }
+    record.update(counts or empty_counts())
+    if extra:
+        record.update(extra)
+    return record
+
+
+def sanitized_base_env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in GIT_ENV_BLOCKLIST:
+        env.pop(key, None)
+    for key in list(env):
+        if key.startswith("PYTEST"):
+            env.pop(key, None)
+    env.pop("PYTEST_ADDOPTS", None)
+    env.pop("PYTEST_PLUGINS", None)
+    env.pop("PYTHONHOME", None)
+    env.pop("FUSSBALL_BASE_URL", None)
+    return env
+
+
+def git_env() -> dict[str, str]:
+    env = sanitized_base_env()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    return env
+
+
+def run_git(repo: Path, *args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=git_env(),
+        check=False,
+    )
+
+
+def git_head(repo: Path) -> str | None:
+    try:
+        proc = run_git(repo, "rev-parse", "HEAD")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    head = (proc.stdout or "").strip()
+    return head or None
+
+
+def git_porcelain(repo: Path) -> str | None:
+    try:
+        proc = run_git(repo, "status", "--porcelain")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout or ""
+
+
+def tail(text: str, limit: int = TAIL_CHARS) -> str:
+    if len(text) <= limit:
+        return text
+    return text[-limit:]
+
+
+def pinned_pythonpath(repo: Path) -> str:
+    """Keep interpreter packages visible after HOME isolation.
+
+    Acceptance helpers rewrite HOME for the CLI subprocess. User-site installs
+    would otherwise disappear. Existing PYTHONPATH is preserved by those helpers
+    after they prepend harness/src, so pinning site-packages here is enough.
+    """
+    parts: list[str] = [str((repo / "src").resolve())]
+    extras = list(_STARTUP_SYS_PATH) + _interpreter_site_paths()
+    for entry in extras:
+        if entry and entry not in parts:
+            parts.append(entry)
+    return os.pathsep.join(parts)
+
+
+def isolated_env(repo: Path, home: Path, tmp: Path) -> dict[str, str]:
+    env = sanitized_base_env()
+    env["HOME"] = str(home)
+    env["TMPDIR"] = str(tmp)
+    env["XDG_CONFIG_HOME"] = str(home / "xdg-config")
+    env["XDG_CACHE_HOME"] = str(home / "xdg-cache")
+    env["XDG_DATA_HOME"] = str(home / "xdg-data")
+    env["XDG_STATE_HOME"] = str(home / "xdg-state")
+    env["PYTHONPATH"] = pinned_pythonpath(repo)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONUNBUFFERED"] = "1"
+    env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+    env["PIP_NO_INPUT"] = "1"
+    for key in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
+        Path(env[key]).mkdir(parents=True, exist_ok=True)
+    return env
+
+
+def parse_junit_report(xml_text: str) -> tuple[dict[str, int], list[str]]:
+    """Parse pytest junitxml. Raises ValueError on malformed input."""
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        raise ValueError(f"junit xml parse error: {exc}") from exc
+
+    if root.tag == "testsuites":
+        suites = [child for child in list(root) if child.tag == "testsuite"]
+        if not suites and {"tests", "failures", "errors", "skipped"} <= set(root.attrib):
+            suites = [root]
+    elif root.tag == "testsuite":
+        suites = [root]
+    else:
+        raise ValueError(f"unexpected junit root element: {root.tag}")
+
+    if not suites:
+        raise ValueError("junit xml contains no testsuite")
+
+    collected = failed = skipped = errors = 0
+    skipped_names: list[str] = []
+    for suite in suites:
+        try:
+            collected += int(suite.attrib.get("tests", "0"))
+            failed += int(suite.attrib.get("failures", "0"))
+            skipped += int(suite.attrib.get("skipped", "0"))
+            errors += int(suite.attrib.get("errors", "0"))
+        except ValueError as exc:
+            raise ValueError(f"junit xml has non-integer counts: {exc}") from exc
+        for case in suite.iter("testcase"):
+            skipped_el = case.find("skipped")
+            if skipped_el is None:
+                continue
+            classname = case.attrib.get("classname", "")
+            name = case.attrib.get("name", "")
+            node = f"{classname}::{name}" if classname else name
+            skipped_names.append(node)
+
+    passed = collected - failed - skipped - errors
+    if passed < 0:
+        raise ValueError(
+            "junit xml counts are inconsistent: "
+            f"tests={collected} failures={failed} skipped={skipped} errors={errors}"
+        )
+    counts = {
+        "passed": passed,
+        "failed": failed,
+        "skipped": skipped,
+        "errors": errors,
+        "collected": collected,
+    }
+    return counts, skipped_names
+
+
+def skip_is_allowlisted(node: str) -> bool:
+    if node in SKIP_ALLOWLIST:
+        return True
+    short = node.rsplit("::", 1)[-1]
+    return short in SKIP_ALLOWLIST
+
+
+def pytest_verdict(
+    *,
+    exit_code: int | None,
+    counts: dict[str, int] | None,
+    skipped_names: list[str] | None = None,
+    parse_error: str = "",
+    timeout: bool = False,
+    missing_tool: bool = False,
+) -> tuple[str, str]:
+    if timeout:
+        return UNKNOWN, "pytest timed out"
+    if missing_tool:
+        return UNKNOWN, "pytest is not available"
+    if parse_error:
+        return UNKNOWN, parse_error
+    if counts is None:
+        return UNKNOWN, "pytest produced no parseable junit counts"
+    collected = int(counts.get("collected", 0))
+    passed = int(counts.get("passed", 0))
+    failed = int(counts.get("failed", 0))
+    skipped = int(counts.get("skipped", 0))
+    errors = int(counts.get("errors", 0))
+    if failed > 0 or errors > 0:
+        return FAIL, f"{failed} failed, {errors} errors"
+    if collected <= 0:
+        return UNKNOWN, "0 tests collected"
+    unallowed = [
+        name
+        for name in (skipped_names or [])
+        if not skip_is_allowlisted(name)
+    ]
+    if skipped > 0 and (unallowed or not skipped_names):
+        shown = ", ".join(unallowed or ["<unparsed skip>"])
+        return UNKNOWN, f"{skipped} skipped test(s) are not allowlisted: {shown}"
+    if passed <= 0:
+        return UNKNOWN, (
+            f"0 tests passed (collected={collected}, skipped={skipped})"
+        )
+    if exit_code not in (0, None):
+        if exit_code in {1}:
+            return FAIL, f"pytest exited {exit_code}"
+        return UNKNOWN, f"pytest exited {exit_code}"
+    if passed + skipped + failed + errors != collected:
+        return UNKNOWN, "junit counts do not add up to collected"
+    return PASS, "ok"
+
+
+def pytest_available(repo: Path) -> bool:
+    with tempfile.TemporaryDirectory(prefix="verify-gate-pytest-") as raw:
+        root = Path(raw)
+        home = root / "home"
+        tmp = root / "tmp"
+        home.mkdir()
+        tmp.mkdir()
+        env = isolated_env(repo, home, tmp)
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-c", "import pytest"],
+                cwd=str(root),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return proc.returncode == 0
+
+
+def run_pytest_check(
+    repo: Path,
+    name: str,
+    target: Path,
+    *,
+    timeout: int,
+) -> dict[str, Any]:
+    counts = empty_counts()
+    if not target.exists():
+        return check_record(
+            name,
+            UNKNOWN,
+            f"{target} is missing",
+            counts=counts,
+        )
+    if not pytest_available(repo):
+        return check_record(
+            name,
+            UNKNOWN,
+            "pytest is not importable in the isolated interpreter",
+            counts=counts,
+        )
+
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="verify-gate-") as raw:
+        root = Path(raw)
+        home = root / "home"
+        tmp = root / "tmp"
+        home.mkdir()
+        tmp.mkdir()
+        junit_path = root / "junit.xml"
+        env = isolated_env(repo, home, tmp)
+        argv = [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-o",
+            "addopts=",
+            "-o",
+            f"cache_dir={tmp / 'pytest-cache'}",
+            "--junitxml",
+            str(junit_path),
+            str(target),
+        ]
+        try:
+            proc = subprocess.run(
+                argv,
+                cwd=str(repo),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            duration = time.monotonic() - started
+            stdout = (
+                exc.stdout.decode("utf-8", "replace")
+                if isinstance(exc.stdout, bytes)
+                else (exc.stdout or "")
+            )
+            stderr = (
+                exc.stderr.decode("utf-8", "replace")
+                if isinstance(exc.stderr, bytes)
+                else (exc.stderr or "")
+            )
+            verdict, detail = pytest_verdict(
+                exit_code=None, counts=None, timeout=True
+            )
+            return check_record(
+                name,
+                verdict,
+                detail,
+                counts=counts,
+                extra={
+                    "duration_s": round(duration, 3),
+                    "stdout_tail": tail(stdout),
+                    "stderr_tail": tail(stderr),
+                },
+            )
+        except OSError as exc:
+            duration = time.monotonic() - started
+            return check_record(
+                name,
+                UNKNOWN,
+                f"failed to start pytest: {exc}",
+                counts=counts,
+                extra={"duration_s": round(duration, 3)},
+            )
+
+        duration = time.monotonic() - started
+        stdout = tail(proc.stdout or "")
+        stderr = tail(proc.stderr or "")
+        combined = f"{stdout}\n{stderr}"
+        if proc.returncode != 0 and "No module named pytest" in combined:
+            return check_record(
+                name,
+                UNKNOWN,
+                "pytest is not installed",
+                counts=counts,
+                extra={
+                    "exit_code": proc.returncode,
+                    "duration_s": round(duration, 3),
+                    "stdout_tail": stdout,
+                    "stderr_tail": stderr,
+                },
+            )
+
+        parse_error = ""
+        parsed: dict[str, int] | None = None
+        skipped_names: list[str] = []
+        if not junit_path.is_file():
+            parse_error = "pytest did not write junit xml"
+        else:
+            try:
+                parsed, skipped_names = parse_junit_report(
+                    junit_path.read_text(encoding="utf-8")
+                )
+            except (OSError, ValueError) as exc:
+                parse_error = str(exc)
+        if parsed is not None:
+            counts = parsed
+        verdict, detail = pytest_verdict(
+            exit_code=proc.returncode,
+            counts=parsed,
+            skipped_names=skipped_names,
+            parse_error=parse_error,
+        )
+        extra: dict[str, Any] = {
+            "exit_code": proc.returncode,
+            "duration_s": round(duration, 3),
+            "junit_parsed": parsed is not None and not parse_error,
+        }
+        if stdout:
+            extra["stdout_tail"] = stdout
+        if stderr:
+            extra["stderr_tail"] = stderr
+        if skipped_names:
+            extra["skipped_tests"] = skipped_names
+        return check_record(name, verdict, detail, counts=counts, extra=extra)
+
+
+def run_pii_guard(repo: Path) -> dict[str, Any]:
+    script = repo / "scripts" / "pii_guard.py"
+    counts = empty_counts()
+    if not script.is_file():
+        return check_record(
+            "pii_guard",
+            UNKNOWN,
+            "scripts/pii_guard.py is missing",
+            counts=counts,
+        )
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="verify-gate-pii-") as raw:
+        root = Path(raw)
+        home = root / "home"
+        tmp = root / "tmp"
+        home.mkdir()
+        tmp.mkdir()
+        env = isolated_env(repo, home, tmp)
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(script)],
+                cwd=str(repo),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUTS["pii_guard"],
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            duration = time.monotonic() - started
+            return check_record(
+                "pii_guard",
+                UNKNOWN,
+                f"pii_guard.py timed out after {TIMEOUTS['pii_guard']}s",
+                counts=counts,
+                extra={"duration_s": round(duration, 3)},
+            )
+        except OSError as exc:
+            duration = time.monotonic() - started
+            return check_record(
+                "pii_guard",
+                UNKNOWN,
+                f"failed to start pii_guard.py: {exc}",
+                counts=counts,
+                extra={"duration_s": round(duration, 3)},
+            )
+    duration = time.monotonic() - started
+    stdout = tail(proc.stdout or "")
+    stderr = tail(proc.stderr or "")
+    if proc.returncode == 0:
+        verdict, detail = PASS, "ok"
+        counts = {"passed": 1, "failed": 0, "skipped": 0, "errors": 0, "collected": 1}
+    elif proc.returncode == 1:
+        verdict, detail = FAIL, "pii_guard.py found personal data"
+        counts = {"passed": 0, "failed": 1, "skipped": 0, "errors": 0, "collected": 1}
+    else:
+        verdict, detail = UNKNOWN, f"pii_guard.py exited {proc.returncode}"
+        counts = {"passed": 0, "failed": 0, "skipped": 0, "errors": 1, "collected": 1}
+    extra: dict[str, Any] = {
+        "exit_code": proc.returncode,
+        "duration_s": round(duration, 3),
+    }
+    if stdout:
+        extra["stdout_tail"] = stdout
+    if stderr:
+        extra["stderr_tail"] = stderr
+    return check_record("pii_guard", verdict, detail, counts=counts, extra=extra)
+
+
+def run_worktree_identity(
+    repo: Path,
+    *,
+    head_before: str | None,
+    porcelain_before: str | None,
+    require_clean: bool,
+) -> dict[str, Any]:
+    head_after = git_head(repo)
+    porcelain_after = git_porcelain(repo)
+    counts = empty_counts()
+    reasons: list[str] = []
+    verdict = PASS
+    dirty = False
+
+    if head_before is None or head_after is None:
+        verdict = UNKNOWN
+        reasons.append("git HEAD could not be read before and after the run")
+    elif head_before != head_after:
+        verdict = FAIL
+        reasons.append(f"HEAD changed from {head_before} to {head_after}")
+
+    if porcelain_before is None or porcelain_after is None:
+        if verdict != FAIL:
+            verdict = UNKNOWN
+        reasons.append("git status --porcelain could not be read")
+    else:
+        dirty = bool(porcelain_before.strip() or porcelain_after.strip())
+        if porcelain_before != porcelain_after:
+            verdict = FAIL
+            reasons.append("worktree changed during the run")
+        if require_clean and dirty:
+            verdict = FAIL
+            reasons.append("worktree is dirty and --require-clean is set")
+
+    if verdict == PASS:
+        reasons.append("ok")
+        counts = {"passed": 1, "failed": 0, "skipped": 0, "errors": 0, "collected": 1}
+    elif verdict == FAIL:
+        counts = {"passed": 0, "failed": 1, "skipped": 0, "errors": 0, "collected": 1}
+    else:
+        counts = {"passed": 0, "failed": 0, "skipped": 0, "errors": 1, "collected": 1}
+
+    return check_record(
+        "worktree_identity",
+        verdict,
+        "; ".join(reasons),
+        counts=counts,
+        extra={
+            "git_dirty_runtime": dirty,
+            "head_before": head_before or "",
+            "head_after": head_after or "",
+        },
+    )
+
+
+def aggregate_overall(checks: list[dict[str, Any]]) -> str:
+    if not checks:
+        return UNKNOWN
+    verdicts = [str(item.get("verdict", UNKNOWN)) for item in checks]
+    if any(v == FAIL for v in verdicts):
+        return FAIL
+    if any(v != PASS for v in verdicts):
+        return UNKNOWN
+    return PASS
+
+
+def exit_code_for(overall: str) -> int:
+    if overall == PASS:
+        return 0
+    if overall == FAIL:
+        return 1
+    return 2
+
+
+_VOLATILE_REPORT_KEYS = {"result_sha256", "duration_s"}
+_VOLATILE_CHECK_KEYS = {"duration_s", "stdout_tail", "stderr_tail"}
+
+
+def deterministic_payload(report: dict[str, Any]) -> dict[str, Any]:
+    payload: dict[str, Any] = {}
+    for key, value in report.items():
+        if key in _VOLATILE_REPORT_KEYS:
+            continue
+        if key == "checks" and isinstance(value, list):
+            cleaned = []
+            for item in value:
+                if isinstance(item, dict):
+                    cleaned.append(
+                        {
+                            ck: cv
+                            for ck, cv in item.items()
+                            if ck not in _VOLATILE_CHECK_KEYS
+                        }
+                    )
+                else:
+                    cleaned.append(item)
+            payload[key] = cleaned
+        else:
+            payload[key] = value
+    return payload
+
+
+def run_gate(
+    repo: Path,
+    *,
+    acceptance_dir: Path | None = None,
+    harness_dir: Path | None = None,
+    require_clean: bool = False,
+    include_pii: bool = True,
+) -> dict[str, Any]:
+    started = time.monotonic()
+    repo = repo.resolve()
+    acceptance = (
+        Path(acceptance_dir).resolve()
+        if acceptance_dir is not None
+        else (repo / "tests" / "acceptance")
+    )
+    harness = (
+        Path(harness_dir).resolve()
+        if harness_dir is not None
+        else (repo / "tests" / "harness")
+    )
+
+    head_before = git_head(repo)
+    porcelain_before = git_porcelain(repo)
+    dirty_before = bool(porcelain_before.strip()) if porcelain_before is not None else False
+
+    checks = [
+        run_pytest_check(
+            repo,
+            "acceptance_tests",
+            acceptance,
+            timeout=TIMEOUTS["acceptance_tests"],
+        ),
+        run_pytest_check(
+            repo,
+            "harness_tests",
+            harness,
+            timeout=TIMEOUTS["harness_tests"],
+        ),
+    ]
+    if include_pii:
+        checks.append(run_pii_guard(repo))
+    identity = run_worktree_identity(
+        repo,
+        head_before=head_before,
+        porcelain_before=porcelain_before,
+        require_clean=require_clean,
+    )
+    checks.append(identity)
+
+    overall = aggregate_overall(checks)
+    report: dict[str, Any] = {
+        "overall_verdict": overall,
+        "checks": checks,
+        "product_git_commit": head_before or "",
+        "git_dirty_runtime": bool(identity.get("git_dirty_runtime", dirty_before)),
+        "harness_sha256": sha256_file(Path(__file__).resolve()),
+        "task_file_sha256": tests_tree_sha256(repo),
+        "require_clean": require_clean,
+        "duration_s": round(time.monotonic() - started, 3),
+    }
+    report["result_sha256"] = canonical_sha256(deterministic_payload(report))
+    return report
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Fail-closed offline verification gate (JSON verdict on stdout)."
+    )
+    parser.add_argument("--repo-root", metavar="PATH")
+    parser.add_argument(
+        "--acceptance-dir",
+        metavar="PATH",
+        help="Override tests/acceptance (injectable fixture directory).",
+    )
+    parser.add_argument(
+        "--harness-dir",
+        metavar="PATH",
+        help="Override tests/harness (injectable fixture directory).",
+    )
+    parser.add_argument(
+        "--require-clean",
+        action="store_true",
+        help="Fail closed when git status --porcelain is non-empty.",
+    )
+    parser.add_argument(
+        "--skip-pii",
+        action="store_true",
+        help="Skip pii_guard (used by isolated fixture proofs).",
+    )
+    parser.add_argument("--report", metavar="PATH")
+    return parser.parse_args(argv)
+
+
+def emit_report(report: dict[str, Any], report_path: str | None) -> None:
+    text = json.dumps(report, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+    sys.stdout.write(text)
+    sys.stdout.flush()
+    if report_path:
+        path = Path(report_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def crashed_report(repo: Path, error: str) -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "overall_verdict": UNKNOWN,
+        "checks": [
+            check_record("acceptance_tests", UNKNOWN, "gate crashed"),
+            check_record("harness_tests", UNKNOWN, "gate crashed"),
+            check_record("pii_guard", UNKNOWN, "gate crashed"),
+            check_record("worktree_identity", UNKNOWN, "gate crashed"),
+        ],
+        "product_git_commit": "",
+        "git_dirty_runtime": False,
+        "harness_sha256": sha256_file(Path(__file__).resolve()),
+        "task_file_sha256": tests_tree_sha256(repo),
+        "error": error,
+    }
+    report["result_sha256"] = canonical_sha256(deterministic_payload(report))
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    repo = Path(args.repo_root).resolve() if args.repo_root else default_repo_root()
+    if not repo.is_dir():
+        sys.stderr.write(f"verify_gate: repo root is not a directory: {repo}\n")
+        return 2
+    try:
+        report = run_gate(
+            repo,
+            acceptance_dir=Path(args.acceptance_dir) if args.acceptance_dir else None,
+            harness_dir=Path(args.harness_dir) if args.harness_dir else None,
+            require_clean=bool(args.require_clean),
+            include_pii=not bool(args.skip_pii),
+        )
+    except Exception as exc:  # noqa: BLE001 - fail closed with UNKNOWN
+        report = crashed_report(repo, str(exc))
+        emit_report(report, args.report)
+        return 2
+    emit_report(report, args.report)
+    return exit_code_for(str(report["overall_verdict"]))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
