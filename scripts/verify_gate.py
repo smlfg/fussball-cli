@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import pwd
+import signal
 import site
 import subprocess
 import sys
@@ -208,6 +209,106 @@ def git_porcelain(repo: Path) -> str | None:
     if proc.returncode != 0:
         return None
     return proc.stdout or ""
+
+
+def _git_listed_files(repo: Path, *args: str) -> list[str] | None:
+    try:
+        proc = run_git(repo, *args)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return [item for item in (proc.stdout or "").split("\0") if item]
+
+
+def worktree_fingerprint(repo: Path) -> str | None:
+    """Hash HEAD plus tracked and untracked non-ignored file contents.
+
+    Porcelain alone misses a second edit to an already-dirty path, because the
+    status line stays ` M path` while the bytes change.
+    """
+    head = git_head(repo)
+    porcelain = git_porcelain(repo)
+    tracked = _git_listed_files(repo, "ls-files", "-z")
+    untracked = _git_listed_files(repo, "ls-files", "-z", "--others", "--exclude-standard")
+    if head is None or porcelain is None or tracked is None or untracked is None:
+        return None
+    hasher = hashlib.sha256()
+    hasher.update(head.encode("utf-8"))
+    hasher.update(b"\0")
+    hasher.update(porcelain.encode("utf-8"))
+    hasher.update(b"\0")
+    for rel in sorted(set(tracked) | set(untracked)):
+        path = repo / rel
+        hasher.update(rel.encode("utf-8"))
+        hasher.update(b"\0")
+        try:
+            if path.is_file() and not path.is_symlink():
+                hasher.update(path.read_bytes())
+            elif path.is_symlink():
+                hasher.update(b"symlink:")
+                hasher.update(os.readlink(path).encode("utf-8", "replace"))
+            else:
+                hasher.update(b"<missing>")
+        except OSError:
+            hasher.update(b"<unreadable>")
+        hasher.update(b"\0")
+    return hasher.hexdigest()
+
+
+def terminate_process_group(proc: subprocess.Popen[str]) -> None:
+    if proc.pid is None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError, OSError):
+        proc.terminate()
+    try:
+        proc.wait(timeout=5)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        proc.kill()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def run_captured(
+    argv: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    timeout: int,
+) -> tuple[int | None, str, str, bool, str]:
+    """Run argv in a new session. Returns (code, stdout, stderr, timed_out, error)."""
+    try:
+        proc = subprocess.Popen(
+            argv,
+            cwd=str(cwd),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        return None, "", str(exc), False, f"failed to start: {exc}"
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+        return proc.returncode, stdout or "", stderr or "", False, ""
+    except subprocess.TimeoutExpired:
+        terminate_process_group(proc)
+        stdout, stderr = "", ""
+        try:
+            stdout, stderr = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            terminate_process_group(proc)
+        return None, stdout or "", stderr or "", True, f"timed out after {timeout}s"
 
 
 def tail(text: str, limit: int = TAIL_CHARS) -> str:
@@ -426,28 +527,22 @@ def run_pytest_check(
             str(junit_path),
             str(target),
         ]
-        try:
-            proc = subprocess.run(
-                argv,
-                cwd=str(repo),
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
+        exit_code, raw_stdout, raw_stderr, timed_out, start_error = run_captured(
+            argv,
+            cwd=repo,
+            env=env,
+            timeout=timeout,
+        )
+        duration = time.monotonic() - started
+        if start_error and not timed_out:
+            return check_record(
+                name,
+                UNKNOWN,
+                f"failed to start pytest: {start_error}",
+                counts=counts,
+                extra={"duration_s": round(duration, 3)},
             )
-        except subprocess.TimeoutExpired as exc:
-            duration = time.monotonic() - started
-            stdout = (
-                exc.stdout.decode("utf-8", "replace")
-                if isinstance(exc.stdout, bytes)
-                else (exc.stdout or "")
-            )
-            stderr = (
-                exc.stderr.decode("utf-8", "replace")
-                if isinstance(exc.stderr, bytes)
-                else (exc.stderr or "")
-            )
+        if timed_out:
             verdict, detail = pytest_verdict(
                 exit_code=None, counts=None, timeout=True
             )
@@ -458,32 +553,22 @@ def run_pytest_check(
                 counts=counts,
                 extra={
                     "duration_s": round(duration, 3),
-                    "stdout_tail": tail(stdout),
-                    "stderr_tail": tail(stderr),
+                    "stdout_tail": tail(raw_stdout),
+                    "stderr_tail": tail(raw_stderr),
                 },
             )
-        except OSError as exc:
-            duration = time.monotonic() - started
-            return check_record(
-                name,
-                UNKNOWN,
-                f"failed to start pytest: {exc}",
-                counts=counts,
-                extra={"duration_s": round(duration, 3)},
-            )
 
-        duration = time.monotonic() - started
-        stdout = tail(proc.stdout or "")
-        stderr = tail(proc.stderr or "")
+        stdout = tail(raw_stdout)
+        stderr = tail(raw_stderr)
         combined = f"{stdout}\n{stderr}"
-        if proc.returncode != 0 and "No module named pytest" in combined:
+        if exit_code not in (0, None) and "No module named pytest" in combined:
             return check_record(
                 name,
                 UNKNOWN,
                 "pytest is not installed",
                 counts=counts,
                 extra={
-                    "exit_code": proc.returncode,
+                    "exit_code": exit_code,
                     "duration_s": round(duration, 3),
                     "stdout_tail": stdout,
                     "stderr_tail": stderr,
@@ -505,13 +590,13 @@ def run_pytest_check(
         if parsed is not None:
             counts = parsed
         verdict, detail = pytest_verdict(
-            exit_code=proc.returncode,
+            exit_code=exit_code,
             counts=parsed,
             skipped_names=skipped_names,
             parse_error=parse_error,
         )
         extra: dict[str, Any] = {
-            "exit_code": proc.returncode,
+            "exit_code": exit_code,
             "duration_s": round(duration, 3),
             "junit_parsed": parsed is not None and not parse_error,
         }
@@ -542,48 +627,42 @@ def run_pii_guard(repo: Path) -> dict[str, Any]:
         home.mkdir()
         tmp.mkdir()
         env = isolated_env(repo, home, tmp)
-        try:
-            proc = subprocess.run(
-                [sys.executable, str(script)],
-                cwd=str(repo),
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=TIMEOUTS["pii_guard"],
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            duration = time.monotonic() - started
-            return check_record(
-                "pii_guard",
-                UNKNOWN,
-                f"pii_guard.py timed out after {TIMEOUTS['pii_guard']}s",
-                counts=counts,
-                extra={"duration_s": round(duration, 3)},
-            )
-        except OSError as exc:
-            duration = time.monotonic() - started
-            return check_record(
-                "pii_guard",
-                UNKNOWN,
-                f"failed to start pii_guard.py: {exc}",
-                counts=counts,
-                extra={"duration_s": round(duration, 3)},
-            )
+        exit_code, raw_stdout, raw_stderr, timed_out, start_error = run_captured(
+            [sys.executable, str(script)],
+            cwd=repo,
+            env=env,
+            timeout=TIMEOUTS["pii_guard"],
+        )
     duration = time.monotonic() - started
-    stdout = tail(proc.stdout or "")
-    stderr = tail(proc.stderr or "")
-    if proc.returncode == 0:
+    if timed_out:
+        return check_record(
+            "pii_guard",
+            UNKNOWN,
+            f"pii_guard.py timed out after {TIMEOUTS['pii_guard']}s",
+            counts=counts,
+            extra={"duration_s": round(duration, 3)},
+        )
+    if start_error:
+        return check_record(
+            "pii_guard",
+            UNKNOWN,
+            f"failed to start pii_guard.py: {start_error}",
+            counts=counts,
+            extra={"duration_s": round(duration, 3)},
+        )
+    stdout = tail(raw_stdout)
+    stderr = tail(raw_stderr)
+    if exit_code == 0:
         verdict, detail = PASS, "ok"
         counts = {"passed": 1, "failed": 0, "skipped": 0, "errors": 0, "collected": 1}
-    elif proc.returncode == 1:
+    elif exit_code == 1:
         verdict, detail = FAIL, "pii_guard.py found personal data"
         counts = {"passed": 0, "failed": 1, "skipped": 0, "errors": 0, "collected": 1}
     else:
-        verdict, detail = UNKNOWN, f"pii_guard.py exited {proc.returncode}"
+        verdict, detail = UNKNOWN, f"pii_guard.py exited {exit_code}"
         counts = {"passed": 0, "failed": 0, "skipped": 0, "errors": 1, "collected": 1}
     extra: dict[str, Any] = {
-        "exit_code": proc.returncode,
+        "exit_code": exit_code,
         "duration_s": round(duration, 3),
     }
     if stdout:
@@ -598,10 +677,12 @@ def run_worktree_identity(
     *,
     head_before: str | None,
     porcelain_before: str | None,
+    fingerprint_before: str | None,
     require_clean: bool,
 ) -> dict[str, Any]:
     head_after = git_head(repo)
     porcelain_after = git_porcelain(repo)
+    fingerprint_after = worktree_fingerprint(repo)
     counts = empty_counts()
     reasons: list[str] = []
     verdict = PASS
@@ -626,6 +707,15 @@ def run_worktree_identity(
         if require_clean and dirty:
             verdict = FAIL
             reasons.append("worktree is dirty and --require-clean is set")
+
+    if fingerprint_before is None or fingerprint_after is None:
+        if verdict != FAIL:
+            verdict = UNKNOWN
+        reasons.append("worktree fingerprint could not be read")
+    elif fingerprint_before != fingerprint_after:
+        verdict = FAIL
+        if "worktree changed during the run" not in reasons:
+            reasons.append("worktree changed during the run")
 
     if verdict == PASS:
         reasons.append("ok")
@@ -718,6 +808,7 @@ def run_gate(
 
     head_before = git_head(repo)
     porcelain_before = git_porcelain(repo)
+    fingerprint_before = worktree_fingerprint(repo)
     dirty_before = bool(porcelain_before.strip()) if porcelain_before is not None else False
 
     checks = [
@@ -740,6 +831,7 @@ def run_gate(
         repo,
         head_before=head_before,
         porcelain_before=porcelain_before,
+        fingerprint_before=fingerprint_before,
         require_clean=require_clean,
     )
     checks.append(identity)

@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -237,3 +238,86 @@ def test_pytest_addopts_collect_only_cannot_yield_vacuous_pass(tmp_path: Path) -
         assert layer["passed"] >= 1
         assert payload["overall_verdict"] == "PASS"
         assert proc.returncode == 0
+
+
+def test_fingerprint_detects_content_change_when_porcelain_is_unchanged(
+    tmp_path: Path,
+) -> None:
+    gate = load_gate_module()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "gate@example.test"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "gate"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    tracked = repo / "product.py"
+    tracked.write_text("value = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "product.py"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", "init"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    tracked.write_text("value = 2\n", encoding="utf-8")
+    porcelain_before = gate.git_porcelain(repo)
+    fingerprint_before = gate.worktree_fingerprint(repo)
+    tracked.write_text("value = 3\n", encoding="utf-8")
+    porcelain_after = gate.git_porcelain(repo)
+    fingerprint_after = gate.worktree_fingerprint(repo)
+    assert porcelain_before == porcelain_after
+    assert fingerprint_before != fingerprint_after
+
+    identity = gate.run_worktree_identity(
+        repo,
+        head_before=gate.git_head(repo),
+        porcelain_before=porcelain_before,
+        fingerprint_before=fingerprint_before,
+        require_clean=False,
+    )
+    assert identity["verdict"] == "FAIL"
+    assert "worktree changed during the run" in identity["detail"]
+
+
+def test_timeout_kills_test_descendants(tmp_path: Path) -> None:
+    gate = load_gate_module()
+    marker = tmp_path / "child-writes.txt"
+    child = (
+        "import time\n"
+        "from pathlib import Path\n"
+        f"marker = Path({str(marker)!r})\n"
+        "while True:\n"
+        "    marker.write_text(str(time.time()), encoding='utf-8')\n"
+        "    time.sleep(0.1)\n"
+    )
+    acceptance = write_pytest_dir(
+        tmp_path / "acceptance",
+        "import subprocess, sys, time\n"
+        "def test_hang():\n"
+        f"    subprocess.Popen([sys.executable, '-c', {child!r}])\n"
+        "    time.sleep(30)\n",
+    )
+    record = gate.run_pytest_check(
+        REPO,
+        "acceptance_tests",
+        acceptance,
+        timeout=2,
+    )
+    assert record["verdict"] == "UNKNOWN", record
+    assert "timed out" in record["detail"]
+    deadline = time.time() + 2
+    while time.time() < deadline and not marker.exists():
+        time.sleep(0.05)
+    first = marker.read_text(encoding="utf-8") if marker.exists() else ""
+    time.sleep(1.0)
+    second = marker.read_text(encoding="utf-8") if marker.exists() else ""
+    assert first == second
